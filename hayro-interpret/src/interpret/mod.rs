@@ -60,6 +60,7 @@ pub fn interpret<'a>(
     device: &mut impl Device<'a>,
 ) {
     let num_states = context.num_states();
+    let num_ocg_states = context.ocg_state.depth();
     let mut font_dict_cache = FxHashMap::<Name<'a>, Dict<'a>>::default();
 
     context.save_state();
@@ -213,7 +214,10 @@ pub fn interpret<'a>(
                 begin_marked_content_with_properties(context, device, resources, bdc.0, bdc.1);
             }
             TypedInstruction::EndMarkedContent(_) => {
-                context.ocg_state.end_marked_content();
+                // An unmatched `EMC` must not pop marked content opened before this stream.
+                if context.ocg_state.depth() > num_ocg_states {
+                    context.ocg_state.end_marked_content();
+                }
                 device.end_marked_content();
             }
             TypedInstruction::BeginText(_) => {
@@ -293,6 +297,7 @@ pub fn interpret<'a>(
 
     // A pending path, including `W`/`W*`, can't continue past its content stream.
     context.path.reset();
+    context.ocg_state.truncate(num_ocg_states);
 
     while context.num_states() > num_states {
         context.restore_state(device);
@@ -450,6 +455,7 @@ fn begin_marked_content_with_properties<'a>(
             Some((props, _)) => {
                 let oc = props
                     .get_ref(OC)
+                    .filter(|_| context.ocg_state.is_enabled())
                     .map(|r| (props.get::<Dict<'_>>(OC).unwrap_or_default(), r));
                 (Some(props.clone()), oc)
             }
@@ -458,7 +464,9 @@ fn begin_marked_content_with_properties<'a>(
     };
 
     if let Some((dict, oc_ref)) = oc {
-        context.ocg_state.begin_ocg(&dict, oc_ref.into());
+        context
+            .ocg_state
+            .begin_ocg(&dict, oc_ref.into(), context.xref);
     } else {
         context.ocg_state.begin_marked_content();
     }

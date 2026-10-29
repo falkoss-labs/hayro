@@ -54,31 +54,7 @@ pub(crate) fn with_optional_content<'a>(
     context: &mut Context<'a>,
     draw: impl FnOnce(&mut Context<'a>),
 ) {
-    if !context.ocg_state.is_visible() {
-        return;
-    }
-
-    let has_oc = xobject_oc(dict, context);
-
-    if context.ocg_state.is_visible() {
+    if context.ocg_state.is_visible() && context.ocg_state.is_oc_active(dict, context.xref) {
         draw(context);
     }
-
-    if has_oc {
-        context.ocg_state.end_marked_content();
-    }
-}
-
-fn xobject_oc(dict: &Dict<'_>, context: &mut Context<'_>) -> bool {
-    let Some(oc_dict) = dict.get::<Dict<'_>>(OC) else {
-        return false;
-    };
-
-    if let Some(oc_ref) = dict.get_ref(OC) {
-        context.ocg_state.begin_ocg(&oc_dict, oc_ref.into());
-    } else {
-        context.ocg_state.begin_ocmd(&oc_dict);
-    }
-
-    true
 }
