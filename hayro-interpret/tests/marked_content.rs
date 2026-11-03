@@ -152,3 +152,19 @@ fn optional_content_without_configuration() {
 
     assert_eq!(text(pdf.build()), "AB");
 }
+
+#[test]
+fn direct_membership_in_properties() {
+    let content = ['A', 'B', 'C', 'D'].map(|c| format!("/OC /{c} BDC {}EMC ", show(c)));
+    let pdf = optional_content(
+        &content.concat(),
+        "/Properties <<
+            /A << /Type /OCMD /OCGs 6 0 R >>
+            /B << /Type /OCMD /OCGs [5 0 R 6 0 R] >>
+            /C << /Type /OCMD /OCGs [5 0 R 6 0 R] /P /AllOn >>
+            /D << /Type /OCMD /VE [/Not 6 0 R] >>
+        >>",
+    );
+
+    assert_eq!(text(pdf.build()), "BD");
+}

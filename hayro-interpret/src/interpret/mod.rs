@@ -13,8 +13,8 @@ use crate::x_object::{FormXObject, ImageXObject, XObject, with_optional_content}
 use crate::{InterpreterWarning, RenderContent};
 use hayro_syntax::content::TypedIter;
 use hayro_syntax::content::ops::TypedInstruction;
-use hayro_syntax::object::dict::keys::{ANNOTS, AP, AS, F, N, OC, RECT};
-use hayro_syntax::object::dict::names::OFF_STATE;
+use hayro_syntax::object::dict::keys::{ANNOTS, AP, AS, F, N, OC, RECT, TYPE};
+use hayro_syntax::object::dict::names::{OCMD, OFF_STATE};
 use hayro_syntax::object::{Array, Dict, Name, Number, Object, Rect, Stream, dict_or_stream};
 use hayro_syntax::page::{Page, Resources};
 use kurbo::{Affine, Point};
@@ -442,6 +442,7 @@ fn begin_marked_content_with_properties<'a>(
     tag: &Name<'_>,
     properties: &Object<'_>,
 ) {
+    let is_named = matches!(properties, Object::Name(_));
     let (properties, oc) = match properties {
         Object::Name(name) => {
             let dict = resources.properties.get::<Dict<'_>>(name);
@@ -463,10 +464,17 @@ fn begin_marked_content_with_properties<'a>(
         },
     };
 
+    // An OCG must be indirect, but an OCMD in `Properties` can be direct.
+    let direct_ocmd = properties
+        .as_ref()
+        .filter(|dict| is_named && dict.get::<Name<'_>>(TYPE).as_deref() == Some(OCMD));
+
     if let Some((dict, oc_ref)) = oc {
         context
             .ocg_state
             .begin_ocg(&dict, oc_ref.into(), context.xref);
+    } else if let Some(ocmd) = direct_ocmd {
+        context.ocg_state.begin_ocmd(ocmd, context.xref);
     } else {
         context.ocg_state.begin_marked_content();
     }
